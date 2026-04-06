@@ -107,6 +107,10 @@ class CommentSerializer(serializers.ModelSerializer):
         model = Comment
         fields = ('id', 'lineup', 'user', 'parent', 'content', 'created_at', 'updated_at', 'replies_count')
         read_only_fields = ('id', 'user', 'created_at', 'updated_at')
+        # lineup не обязателен при создании — подставим из URL
+        extra_kwargs = {
+            'lineup': {'required': False},
+        }
 
     def get_replies_count(self, obj):
         """Количество ответов на комментарий."""

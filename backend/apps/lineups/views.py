@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Sum
+from django.db.models import Sum, Q
 
 from .models import Lineup, LineupRating, Comment, Favorite
 from .serializers import (
@@ -69,26 +69,26 @@ class LineupViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         Возвращаем QuerySet раскидок.
-
-        Если НЕ админ — только одобренные раскидки.
-        Если админ — все (включая на модерации).
         """
         user = self.request.user
 
         if user.is_authenticated and user.is_staff:
-            return Lineup.objects.select_related('map', 'grenade_type', 'author').all()
+            return Lineup.objects.all()
 
-        # Обычным пользователям — только одобренные
-        return Lineup.objects.select_related('map', 'grenade_type', 'author').filter(
-            is_approved=True
-        )
+        if user.is_authenticated:
+            return Lineup.objects.filter(
+                Q(is_approved=True) | Q(author_id=user.id)
+            )
+
+        return Lineup.objects.filter(is_approved=True)
+
+    def get_object(self):
+        """Получить объект с проверкой прав."""
+        obj = super().get_object()
+        return obj
 
     def retrieve(self, request, *args, **kwargs):
-        """
-        Переопределяем GET одной раскидки.
-
-        Увеличиваем счётчик просмотров.
-        """
+        """GET одной раскидки + увеличение просмотров."""
         instance = self.get_object()
         instance.increment_views()
         serializer = self.get_serializer(instance)
@@ -252,9 +252,9 @@ class CommentViewSet(viewsets.ModelViewSet):
         ).select_related('user').order_by('created_at')
 
     def perform_create(self, serializer):
-        """При создании добавляем lineup_id и user из request."""
-        lineup_id = self.kwargs.get('lineup_pk')
-        serializer.save(lineup_id=lineup_id, user=self.request.user)
+        """При создании добавляем lineup из URL и user из request."""
+        lineup_pk = self.kwargs.get('lineup_pk')
+        serializer.save(lineup_id=lineup_pk, user=self.request.user)
 
 
 class FavoriteViewSet(viewsets.ModelViewSet):
